@@ -90,7 +90,7 @@ async function decidir(id, decisao, comentario) {
 
 /* ---------- telas ---------- */
 const vazio = t => `<div class="vazio"><img src="img/flor.png" alt="">${esc(t)}</div>`;
-const chipAprov = p => p.aprovacao === 'pendente' ? '<span class="chip pendente">pra aprovar</span>' : p.aprovacao === 'aprovado' ? '<span class="chip aprovado">aprovado</span>' : p.aprovacao === 'ajuste' ? '<span class="chip ajuste">ajuste pedido</span>' : '';
+const chipAprov = p => p.aprovacao === 'pendente' ? `<span class="chip pendente">${p.etapa === 'roteiro' ? 'roteiro pra aprovar' : 'pra aprovar'}</span>` : p.aprovacao === 'aprovado' ? `<span class="chip aprovado">${p.etapa === 'roteiro' ? 'roteiro aprovado' : 'aprovado'}</span>` : p.aprovacao === 'ajuste' ? '<span class="chip ajuste">ajuste pedido</span>' : '';
 const dataBox = s => { const d = parse(s); return `<div class="data"><b>${d.getDate()}</b><span>${MESES[d.getMonth()].slice(0, 3)}</span></div>`; };
 const metaPost = p => [p.hora, p.canal, p.formato].filter(Boolean).map(esc).join(' · ');
 const liPost = p => `<button class="li" data-act="post" data-id="${esc(p.id)}">${dataBox(p.data)}<div class="li-body"><span class="li-t">${esc(p.titulo || 'conteúdo')}</span><span class="meta">${metaPost(p)}</span><div class="chips">${chipAprov(p) || `<span class="chip">${esc(STATUS[p.status] || p.status || '')}</span>`}</div></div></button>`;
@@ -130,7 +130,8 @@ function cardPost(p, completo) {
     <div class="post-top"><div class="chips">${chipAprov(p) || `<span class="chip">${esc(STATUS[p.status] || p.status || '')}</span>`}</div>
       <h3>${esc(p.titulo || 'conteúdo')}</h3>
       <span class="meta">${p.data ? esc(fmt(p.data)) : ''}${p.hora ? ` às ${esc(p.hora)}` : ''}${p.canal ? ` · ${esc(p.canal)}` : ''}${p.formato ? ` · ${esc(p.formato)}` : ''}</span></div>
-    ${p.gancho ? `<div class="bloco"><div class="rot">abertura</div><div class="txt">${esc(p.gancho)}</div></div>` : ''}
+    ${p.etapa === 'roteiro' && p.aprovacao === 'pendente' ? `<p class="aviso-etapa">esse é o roteiro. depois que tu aprovar, ele vira ${/reels|vídeo|video/i.test(p.formato || '') ? 'vídeo' : 'arte'}, e a versão final também passa por aqui antes de ir pro ar.</p>` : ''}
+    ${p.gancho ? `<div class="bloco"><div class="rot">gancho</div><div class="txt">${esc(p.gancho)}</div></div>` : ''}
     ${p.roteiro ? `<div class="bloco"><div class="rot">${p.formato === 'carrossel' ? 'texto dos slides' : 'roteiro'}</div>${longo(p.roteiro, 'r')}</div>` : ''}
     ${p.legenda ? `<div class="bloco"><div class="rot">legenda</div>${longo(p.legenda, 'l')}</div>` : ''}
     ${links.length ? `<div class="bloco links"><div class="rot">arquivos e referências</div>${links.map((u, i) => `<a href="${esc(u)}" target="_blank" rel="noopener">${IC.link} abrir ${links.length > 1 ? `arquivo ${i + 1}` : 'arquivo'}</a>`).join('')}</div>` : ''}
@@ -219,7 +220,7 @@ function viewGravacoes() {
   const gs = itens('gravacao').map(i => ({ ...i.dados, id: i.id })).sort((a, b) => String(a.prazo || a.data).localeCompare(String(b.prazo || b.data)));
   return `<div class="page">${voltar()}<h1 class="titulo">pra gravar</h1><p class="sub">roteiros prontos esperando vídeo. o prazo já conta o tempo de edição.</p>
     ${gs.length ? `<div class="stack">${gs.map(g => `<article class="card post"><div class="post-top"><div class="chips"><span class="chip pendente">gravar até ${esc(curto(g.prazo || g.data))}</span></div><h3>${esc(g.titulo)}</h3><span class="meta">${g.data ? `vai ao ar em ${esc(fmt(g.data))}` : ''}${g.formato ? ` · ${esc(g.formato)}` : ''}</span></div>
-      ${g.gancho ? `<div class="bloco"><div class="rot">abertura</div><div class="txt">${esc(g.gancho)}</div></div>` : ''}
+      ${g.gancho ? `<div class="bloco"><div class="rot">gancho</div><div class="txt">${esc(g.gancho)}</div></div>` : ''}
       ${g.roteiro ? `<div class="bloco"><div class="rot">roteiro</div><div class="txt">${esc(g.roteiro)}</div></div>` : ''}</article>`).join('')}</div>` : `<section class="card">${vazio('nenhuma gravação pendente agora.')}</section>`}
   </div>`;
 }

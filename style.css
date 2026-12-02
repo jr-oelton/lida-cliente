@@ -181,3 +181,5 @@ dl.ficha dd{margin:4px 0 0;font-weight:700;color:var(--ink);white-space:pre-wrap
 .btn svg,.links a svg,.li > svg{width:18px;height:18px;flex:none}
 .li > svg{align-self:center;color:var(--muted)}
 @media (min-width:900px){.g4{grid-template-columns:repeat(4,minmax(0,1fr))}}
+
+.aviso-etapa{margin:10px 0 0;font-size:13px;line-height:1.5;color:var(--muted)}
