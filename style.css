@@ -197,3 +197,7 @@ dl.ficha dd{margin:4px 0 0;font-weight:700;color:var(--ink);white-space:pre-wrap
 .ev.gravacao{border-left-color:var(--sun);background:color-mix(in srgb,var(--sun) 22%,#fff)}
 .ev:hover{filter:brightness(.97)}
 @media (max-width:560px){.cal{gap:2px}.cal .dia{min-height:84px;padding:2px;border-radius:8px}.ev{font-size:8.5px;letter-spacing:-.01em;padding:2px 2px 2px 3px;-webkit-line-clamp:4;border-left-width:2px}.dia-n{padding:1px 4px;font-size:11px}}
+
+.visuais{display:grid;grid-template-columns:repeat(auto-fill,minmax(110px,1fr));gap:8px;margin-top:6px}
+.visuais a{display:flex;flex-direction:column;gap:4px;text-decoration:none;color:var(--muted);font-size:12px}
+.visuais img{width:100%;aspect-ratio:4/5;object-fit:cover;border-radius:10px;background:rgba(0,0,0,.05);border:1px solid rgba(0,0,0,.06)}
