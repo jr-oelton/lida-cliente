@@ -81,7 +81,7 @@ async function decidir(id, decisao, comentario) {
   S.enviando = true; render();
   try {
     const r = await rpc('lida_portal_decidir', { p_token: S.token, p_ref: id, p_decisao: decisao, p_comentario: comentario || null });
-    if (r && r.ok) { toast(decisao === 'aprovado' ? 'aprovado. a LIDA já fica sabendo' : 'pedido de ajuste enviado'); S.ajuste = null; S.enviando = false; await carregar(true); return; }
+    if (r && r.ok) { toast(decisao === 'aprovado' ? 'aprovado. a LIDA já fica sabendo' : 'pedido de ajuste enviado'); S.ajuste = null; S.enviando = false; S.folha = null; const sr = $('#sheet-root'); if (sr) sr.innerHTML = ''; await carregar(true); return; }
     if (r && r.erro === 'sessao') return sair(true);
     toast((r && r.erro) || 'não deu pra enviar');
   } catch (_) { toast('sem conexão agora. tenta de novo'); }
@@ -160,15 +160,15 @@ function viewCalendario() {
   let cells = DOW.map(d => `<div class="dow">${d}</div>`).join('');
   for (let i = 0; i < 42; i++) {
     const d = new Date(start); d.setDate(start.getDate() + i); const k = iso(d);
-    const pts = (porDia[k] || []).map(p => `<span class="pt ${p.aprovacao === 'pendente' ? 'pendente' : p.status === 'publicado' ? 'publicado' : ''}"></span>`).join('') + (gDia[k] || []).map(() => '<span class="pt gravacao"></span>').join('');
-    cells += `<button class="dia ${d.getMonth() !== m ? 'fora' : ''} ${k === t ? 'hoje' : ''} ${k === sel ? 'sel' : ''}" data-act="dia" data-d="${k}" aria-label="${d.getDate()} de ${MESES[d.getMonth()]}${porDia[k] ? `, ${porDia[k].length} conteúdo(s)` : ''}">${d.getDate()}<span class="pts">${pts}</span></button>`;
+    const evs = (porDia[k] || []).map(p => `<button class="ev ${p.aprovacao === 'pendente' ? 'pendente' : p.status === 'publicado' ? 'publicado' : ''}" data-act="folha" data-id="${esc(p.id)}" title="${esc(p.titulo || 'conteúdo')}">${esc(p.titulo || 'conteúdo')}</button>`).join('') + (gDia[k] || []).map(g => `<button class="ev gravacao" data-act="grav" data-id="${esc(g.id)}" title="gravar: ${esc(g.titulo || '')}">gravar: ${esc(g.titulo || '')}</button>`).join('');
+    cells += `<div class="dia ${d.getMonth() !== m ? 'fora' : ''} ${k === t ? 'hoje' : ''} ${k === sel ? 'sel' : ''}"><button class="dia-n" data-act="dia" data-d="${k}" aria-label="${d.getDate()} de ${MESES[d.getMonth()]}${porDia[k] ? `, ${porDia[k].length} conteúdo(s)` : ''}">${d.getDate()}</button><div class="evs">${evs}</div></div>`;
     if (i >= 34 && d.getMonth() !== m && new Date(start.getTime() + (i + 1) * 864e5).getDay() === 0) break;
   }
   const mesK = `${y}-${String(m + 1).padStart(2, '0')}`;
   const lista = sel ? (porDia[sel] || []) : ps.filter(p => (p.data || '').startsWith(mesK));
   const gl = sel ? (gDia[sel] || []) : [];
   return `<div class="page">
-    <h1 class="titulo">calendário</h1><p class="sub">toca num dia pra ver o que sai nele.</p>
+    <h1 class="titulo">calendário</h1><p class="sub">toca num conteúdo pra ver e aprovar. toca no número do dia pra ver só aquele dia.</p>
     <section class="card">
       <div class="cal-nav"><button class="icon-btn" data-act="mes" data-v="-1" aria-label="mês anterior">${IC.voltar}</button><h2>${MESES[m]} ${y}</h2><button class="icon-btn" data-act="mes" data-v="1" aria-label="próximo mês">${IC.seta}</button></div>
       <div class="cal">${cells}</div>
@@ -290,6 +290,13 @@ function render() {
   </div>`;
   if (render.last === rota) window.scrollTo(0, y); else window.scrollTo(0, 0);
   render.last = rota;
+  if (S.folha) pintaFolha();
+}
+function pintaFolha() {
+  const root = $('#sheet-root'); if (!root) return;
+  const p = S.folha && posts().find(x => x.id === S.folha);
+  if (!p) { root.innerHTML = ''; S.folha = null; return; }
+  root.innerHTML = `<div class="scrim" data-act="fechar"><div class="folha" role="dialog" aria-modal="true">${cardPost(p, true)}<div class="acoes"><button class="btn" data-act="fechar-btn" style="grid-column:1/-1">fechar</button></div></div></div>`;
 }
 function ir(rota) { S.rota = rota; S.dia = null; S.ajuste = null; if (location.hash.slice(1) !== rota) history.replaceState(null, '', '#' + rota); render(); }
 
@@ -339,6 +346,7 @@ document.addEventListener('click', async e => {
   switch (act) {
     case 'post': { const p = posts().find(x => x.id === id); if (!p) return; if (p.aprovacao === 'pendente') { ir('aprovar'); setTimeout(() => { const el = document.querySelector(`[data-id="${CSS.escape(id)}"][data-act="aprovar"]`); if (el) el.closest('.post').scrollIntoView({ behavior: 'smooth', block: 'start' }); }, 60); return; }
       $('#sheet-root').innerHTML = `<div class="scrim" data-act="fechar"><div class="folha" role="dialog" aria-modal="true">${cardPost(p, true)}<div class="acoes"><button class="btn" data-act="fechar-btn" style="grid-column:1/-1">fechar</button></div></div></div>`; return; }
+    case 'folha': S.folha = id; S.ajuste = null; pintaFolha(); return;
     case 'grav': ir('gravacoes'); return;
     case 'abrir': S.abertos[a.dataset.k] = !S.abertos[a.dataset.k]; render(); if ($('#sheet-root').innerHTML) { const p = posts().find(x => a.dataset.k.startsWith(x.id + ':')); if (p) $('#sheet-root .folha').innerHTML = cardPost(p, true) + '<div class="acoes"><button class="btn" data-act="fechar-btn" style="grid-column:1/-1">fechar</button></div>'; } return;
     case 'aprovar': decidir(id, 'aprovado'); return;
@@ -352,10 +360,10 @@ document.addEventListener('click', async e => {
     case 'instalar': abrirInstalar(false); return;
     case 'so': S.so = a.dataset.v; folha(); return;
     case 'instalar-agora': if (S.instalar) { S.instalar.prompt(); try { await S.instalar.userChoice; } catch (_) { } S.instalar = null; } $('#sheet-root').innerHTML = ''; return;
-    case 'fechar': case 'fechar-btn': $('#sheet-root').innerHTML = ''; return;
+    case 'fechar': case 'fechar-btn': S.folha = null; S.ajuste = null; $('#sheet-root').innerHTML = ''; return;
   }
 });
-document.addEventListener('keydown', e => { if (e.key === 'Escape' && $('#sheet-root').innerHTML) $('#sheet-root').innerHTML = ''; });
+document.addEventListener('keydown', e => { if (e.key === 'Escape' && $('#sheet-root').innerHTML) { S.folha = null; S.ajuste = null; $('#sheet-root').innerHTML = ''; } });
 window.addEventListener('hashchange', () => { const r = location.hash.slice(1); if (VIEWS[r] && r !== S.rota) ir(r); });
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && S.token) carregar(true); });
 
