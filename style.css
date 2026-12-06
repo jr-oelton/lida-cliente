@@ -201,3 +201,11 @@ dl.ficha dd{margin:4px 0 0;font-weight:700;color:var(--ink);white-space:pre-wrap
 .visuais{display:grid;grid-template-columns:repeat(auto-fill,minmax(110px,1fr));gap:8px;margin-top:6px}
 .visuais a{display:flex;flex-direction:column;gap:4px;text-decoration:none;color:var(--muted);font-size:12px}
 .visuais img{width:100%;aspect-ratio:4/5;object-fit:cover;border-radius:10px;background:rgba(0,0,0,.05);border:1px solid rgba(0,0,0,.06)}
+
+.aud{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin-top:10px}
+.aud audio{flex:1;min-width:200px;height:40px}
+.aud-arq{cursor:pointer}
+.aud-dica{margin:6px 0 0;font-size:12px;color:var(--muted)}
+.aud-rec{display:inline-flex;align-items:center;gap:8px;font-size:14px;color:var(--red);font-weight:700}
+.aud-rec i{width:10px;height:10px;border-radius:50%;background:var(--red);animation:pisca 1s infinite}
+@keyframes pisca{50%{opacity:.25}}

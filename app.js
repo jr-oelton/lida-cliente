@@ -77,11 +77,72 @@ async function entrar(codigo) {
   } catch (_) { S.erro = 'sem conexão agora. tenta de novo em instantes.'; }
   S.enviando = false; render();
 }
+/* pedido de ajuste por áudio: grava no navegador ou escolhe um áudio do celular */
+const mmss = s => `${Math.floor((s || 0) / 60)}:${String(Math.round(s || 0) % 60).padStart(2, '0')}`;
+function blocoAudio(id) {
+  const g = S.grav && S.grav.id === id ? S.grav : null;
+  if (g && g.gravando) return `<div class="aud"><span class="aud-rec"><i></i>gravando <b id="aud-t">${mmss((Date.now() - g.inicio) / 1000)}</b></span><button class="btn" data-act="grav-fim">parar</button></div>`;
+  if (g && g.url) return `<div class="aud"><audio controls src="${g.url}" preload="metadata"></audio><button class="btn ghost" data-act="grav-del">apagar áudio</button></div>`;
+  const pode = !!(navigator.mediaDevices && window.MediaRecorder);
+  return `<div class="aud">${pode ? `<button class="btn ghost" data-act="grav-ini" data-id="${esc(id)}">🎙️ gravar áudio</button>` : ''}<label class="btn ghost aud-arq">enviar um áudio<input type="file" accept="audio/*" data-aud-arq="${esc(id)}" hidden></label></div><p class="aud-dica">pode escrever, mandar áudio ou os dois.</p>`;
+}
+function limparAudio() { const g = S.grav; if (g) { clearInterval(g.timer); if (g.stream) g.stream.getTracks().forEach(t => t.stop()); if (g.url) URL.revokeObjectURL(g.url); } S.grav = null; }
+async function gravarAudio(id) {
+  limparAudio();
+  let stream;
+  try { stream = await navigator.mediaDevices.getUserMedia({ audio: true }); }
+  catch (_) { toast('não deu pra usar o microfone. confere a permissão do navegador ou envia um áudio do celular.'); return; }
+  const tipo = ['audio/mp4', 'audio/webm;codecs=opus', 'audio/webm', 'audio/ogg'].find(t => window.MediaRecorder.isTypeSupported && MediaRecorder.isTypeSupported(t)) || '';
+  const rec = new MediaRecorder(stream, tipo ? { mimeType: tipo } : undefined);
+  const g = S.grav = { id, stream, rec, partes: [], inicio: Date.now(), gravando: true };
+  rec.ondataavailable = e => { if (e.data && e.data.size) g.partes.push(e.data); };
+  rec.onstop = () => {
+    stream.getTracks().forEach(t => t.stop()); clearInterval(g.timer);
+    g.blob = new Blob(g.partes, { type: (rec.mimeType || tipo || 'audio/webm').split(';')[0] });
+    g.dur = (Date.now() - g.inicio) / 1000; g.gravando = false; g.url = URL.createObjectURL(g.blob);
+    if (S.grav === g) render();
+  };
+  rec.start(1000);
+  g.timer = setInterval(() => { const el = document.getElementById('aud-t'); if (el) el.textContent = mmss((Date.now() - g.inicio) / 1000); if (Date.now() - g.inicio > 15 * 60 * 1000) rec.stop(); }, 500);
+  render();
+}
+function audioArquivo(id, f) {
+  if (!f) return;
+  if (!/^audio\//.test(f.type || '')) { toast('escolhe um arquivo de áudio'); return; }
+  if (f.size > 15 * 1024 * 1024) { toast('esse áudio é grande demais. manda um de até uns 15 minutos.'); return; }
+  limparAudio();
+  const g = S.grav = { id, blob: f, url: URL.createObjectURL(f), dur: 0, gravando: false };
+  const a = new Audio(); a.preload = 'metadata'; a.onloadedmetadata = () => { if (isFinite(a.duration)) g.dur = a.duration; }; a.src = g.url;
+  render();
+}
+async function enviarAudio(id) {
+  const g = S.grav; if (!g || g.id !== id || !g.blob) return null;
+  const fd = new FormData(); fd.append('t', S.token); fd.append('ref', id); fd.append('duracao', String(Math.round(g.dur || 0)));
+  const ext = /mp4|m4a|aac/.test(g.blob.type) ? 'm4a' : /ogg/.test(g.blob.type) ? 'ogg' : /mpeg|mp3/.test(g.blob.type) ? 'mp3' : /wav/.test(g.blob.type) ? 'wav' : 'webm';
+  fd.append('audio', g.blob, `ajuste.${ext}`);
+  const r = await fetch(`${SUPA_URL}/functions/v1/portal-audio`, { method: 'POST', body: fd });
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok || !j.ok) throw new Error(j.erro || 'não deu pra enviar o áudio.');
+  return g.dur || 0;
+}
+async function enviarAjuste(id) {
+  const t = document.getElementById('aj-' + id); const v = t ? t.value.trim() : '';
+  const temAudio = !!(S.grav && S.grav.id === id && S.grav.blob);
+  if (!v && !temAudio) { toast('conta o que precisa mudar, por escrito ou em áudio'); return; }
+  S.enviando = true; render();
+  let nota = '';
+  if (temAudio) {
+    try { const d = await enviarAudio(id); nota = `[áudio${d ? ` de ${mmss(d)}` : ''} enviado]`; }
+    catch (e) { S.enviando = false; render(); toast(e.message || 'não deu pra enviar o áudio.'); return; }
+  }
+  S.enviando = false;
+  await decidir(id, 'ajuste', [v, nota].filter(Boolean).join('\n\n'));
+}
 async function decidir(id, decisao, comentario) {
   S.enviando = true; render();
   try {
     const r = await rpc('lida_portal_decidir', { p_token: S.token, p_ref: id, p_decisao: decisao, p_comentario: comentario || null });
-    if (r && r.ok) { toast(decisao === 'aprovado' ? 'aprovado. a LIDA já fica sabendo' : 'pedido de ajuste enviado'); S.ajuste = null; S.enviando = false; S.folha = null; const sr = $('#sheet-root'); if (sr) sr.innerHTML = ''; await carregar(true); return; }
+    if (r && r.ok) { toast(decisao === 'aprovado' ? 'aprovado. a LIDA já fica sabendo' : 'pedido de ajuste enviado'); S.ajuste = null; S.ajTexto = ''; limparAudio(); S.enviando = false; S.folha = null; const sr = $('#sheet-root'); if (sr) sr.innerHTML = ''; await carregar(true); return; }
     if (r && r.erro === 'sessao') return sair(true);
     toast((r && r.erro) || 'não deu pra enviar');
   } catch (_) { toast('sem conexão agora. tenta de novo'); }
@@ -137,7 +198,7 @@ function cardPost(p, completo) {
     ${(p.visuais || []).length || links.some(u => /\.(png|jpe?g|webp|gif)(\?|$)/i.test(u)) ? `<div class="bloco"><div class="rot">referência visual</div><div class="visuais">${(p.visuais || []).map((v, i) => { const src = `${SUPA_URL}/functions/v1/portal-midia?t=${encodeURIComponent(S.token || '')}&i=${encodeURIComponent(p.id)}&n=${i}`; return `<a href="${esc(src)}" target="_blank" rel="noopener"><img src="${esc(src)}" alt="${esc(v.nota || 'referência visual')}" loading="lazy">${v.nota ? `<span>${esc(v.nota)}</span>` : ''}</a>`; }).join('')}${links.filter(u => /\.(png|jpe?g|webp|gif)(\?|$)/i.test(u)).map(u => `<a href="${esc(u)}" target="_blank" rel="noopener"><img src="${esc(u)}" alt="referência visual" loading="lazy"></a>`).join('')}</div></div>` : ''}
     ${links.length ? `<div class="bloco links"><div class="rot">arquivos e referências</div>${links.map((u, i) => `<a href="${esc(u)}" target="_blank" rel="noopener">${IC.link} abrir ${links.length > 1 ? `arquivo ${i + 1}` : 'arquivo'}</a>`).join('')}</div>` : ''}
     ${completo && p.aprovacao ? `<div class="post-foot">${p.aprovacao === 'pendente'
-      ? (emAjuste ? `<label class="rot" for="aj-${esc(p.id)}" style="display:block;font-size:12px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:var(--muted);margin-bottom:8px">o que precisa mudar?</label><textarea id="aj-${esc(p.id)}" placeholder="pode ser um detalhe de texto, de imagem, de tom…"></textarea><div class="acoes"><button class="btn ghost" data-act="cancelar">voltar</button><button class="btn warn" data-act="enviar-ajuste" data-id="${esc(p.id)}" ${S.enviando ? 'disabled' : ''}>enviar</button></div>`
+      ? (emAjuste ? `<label class="rot" for="aj-${esc(p.id)}" style="display:block;font-size:12px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:var(--muted);margin-bottom:8px">o que precisa mudar?</label><textarea id="aj-${esc(p.id)}" placeholder="pode ser um detalhe de texto, de imagem, de tom…">${esc(S.ajTexto || '')}</textarea>${blocoAudio(p.id)}<div class="acoes"><button class="btn ghost" data-act="cancelar">voltar</button><button class="btn warn" data-act="enviar-ajuste" data-id="${esc(p.id)}" ${S.enviando || (S.grav && S.grav.gravando) ? 'disabled' : ''}>${S.enviando ? 'enviando…' : 'enviar'}</button></div>`
         : `<div class="acoes"><button class="btn warn" data-act="ajuste" data-id="${esc(p.id)}">pedir ajuste</button><button class="btn ok" data-act="aprovar" data-id="${esc(p.id)}" ${S.enviando ? 'disabled' : ''}>aprovar</button></div>`)
       : `<p class="decisao">${p.aprovacao === 'aprovado' ? 'aprovado' : 'ajuste pedido'}${p.decidido_em ? ` em ${new Date(p.decidido_em).toLocaleDateString('pt-BR')}` : ''}${p.comentario ? `: “${esc(p.comentario)}”` : ''}</p>`}</div>` : ''}
   </article>`;
@@ -351,9 +412,12 @@ document.addEventListener('click', async e => {
     case 'grav': ir('gravacoes'); return;
     case 'abrir': S.abertos[a.dataset.k] = !S.abertos[a.dataset.k]; render(); if ($('#sheet-root').innerHTML) { const p = posts().find(x => a.dataset.k.startsWith(x.id + ':')); if (p) $('#sheet-root .folha').innerHTML = cardPost(p, true) + '<div class="acoes"><button class="btn" data-act="fechar-btn" style="grid-column:1/-1">fechar</button></div>'; } return;
     case 'aprovar': decidir(id, 'aprovado'); return;
-    case 'ajuste': S.ajuste = id; render(); setTimeout(() => { const t = document.getElementById('aj-' + id); if (t) t.focus(); }, 30); return;
-    case 'cancelar': S.ajuste = null; render(); return;
-    case 'enviar-ajuste': { const t = document.getElementById('aj-' + id); const v = t ? t.value.trim() : ''; if (!v) { toast('conta o que precisa mudar'); return; } decidir(id, 'ajuste', v); return; }
+    case 'ajuste': S.ajuste = id; S.ajTexto = ''; limparAudio(); render(); setTimeout(() => { const t = document.getElementById('aj-' + id); if (t) t.focus(); }, 30); return;
+    case 'cancelar': S.ajuste = null; S.ajTexto = ''; limparAudio(); render(); return;
+    case 'enviar-ajuste': enviarAjuste(id); return;
+    case 'grav-ini': gravarAudio(id); return;
+    case 'grav-fim': if (S.grav && S.grav.rec && S.grav.rec.state !== 'inactive') S.grav.rec.stop(); return;
+    case 'grav-del': limparAudio(); render(); return;
     case 'mes': { const b = S.mes ? parse(S.mes + '-01') : new Date(); b.setDate(1); b.setMonth(b.getMonth() + Number(a.dataset.v)); S.mes = iso(b).slice(0, 7); S.dia = null; render(); return; }
     case 'dia': S.dia = a.dataset.d || null; render(); return;
     case 'sair': sair(false); return;
@@ -364,6 +428,8 @@ document.addEventListener('click', async e => {
     case 'fechar': case 'fechar-btn': S.folha = null; S.ajuste = null; $('#sheet-root').innerHTML = ''; return;
   }
 });
+document.addEventListener('input', e => { if (e.target && e.target.id && e.target.id.startsWith('aj-')) S.ajTexto = e.target.value; });
+document.addEventListener('change', e => { const el = e.target; if (el && el.dataset && el.dataset.audArq) audioArquivo(el.dataset.audArq, el.files && el.files[0]); });
 document.addEventListener('keydown', e => { if (e.key === 'Escape' && $('#sheet-root').innerHTML) { S.folha = null; S.ajuste = null; $('#sheet-root').innerHTML = ''; } });
 window.addEventListener('hashchange', () => { const r = location.hash.slice(1); if (VIEWS[r] && r !== S.rota) ir(r); });
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && S.token) carregar(true); });

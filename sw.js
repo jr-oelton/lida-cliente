@@ -1,5 +1,5 @@
 // guarda só a casca do app (nunca os dados do cliente) pra abrir rápido e funcionar como app instalado
-const CACHE = 'lida-cliente-v4';
+const CACHE = 'lida-cliente-v5';
 const CASCA = ['./', './index.html', './app.js', './style.css', './manifest.webmanifest', './img/logo.png', './img/flor.png', './img/icon-192.png'];
 
 self.addEventListener('install', e => {
