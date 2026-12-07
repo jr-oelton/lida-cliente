@@ -44,7 +44,7 @@ async function rpc(fn, args) {
   if (!r.ok) throw new Error(`servidor ${r.status}`);
   return r.json();
 }
-function toast(t) { const el = $('#toast'); el.textContent = t; el.classList.add('on'); clearTimeout(toast.t); toast.t = setTimeout(() => el.classList.remove('on'), 2600); }
+function toast(t, ms) { const el = $('#toast'); el.textContent = t; el.classList.add('on'); clearTimeout(toast.t); toast.t = setTimeout(() => el.classList.remove('on'), ms || 2600); }
 
 /* ---------- dados ---------- */
 const itens = tipo => (S.dados && S.dados.itens || []).filter(i => i.tipo === tipo);
@@ -91,7 +91,15 @@ async function gravarAudio(id) {
   limparAudio();
   let stream;
   try { stream = await navigator.mediaDevices.getUserMedia({ audio: true }); }
-  catch (_) { toast('não deu pra usar o microfone. confere a permissão do navegador ou envia um áudio do celular.'); return; }
+  catch (e) {
+    const ios = /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+    const nav = /CriOS/.test(navigator.userAgent) ? 'Chrome' : /FxiOS/.test(navigator.userAgent) ? 'Firefox' : 'Safari';
+    const negado = e && (e.name === 'NotAllowedError' || e.name === 'SecurityError');
+    toast(negado
+      ? (ios ? `o microfone tá bloqueado pro ${nav}. abre os ajustes do aparelho › ${nav} › microfone, liga e recarrega a página. ou toca em "enviar um áudio" e manda um gravado no celular.` : 'o microfone tá bloqueado pra este site. libera no cadeado ao lado do endereço e recarrega a página, ou envia um áudio gravado.')
+      : 'não achei um microfone pra usar. toca em "enviar um áudio" e manda um gravado no celular.', 9000);
+    return;
+  }
   const tipo = ['audio/mp4', 'audio/webm;codecs=opus', 'audio/webm', 'audio/ogg'].find(t => window.MediaRecorder.isTypeSupported && MediaRecorder.isTypeSupported(t)) || '';
   const rec = new MediaRecorder(stream, tipo ? { mimeType: tipo } : undefined);
   const g = S.grav = { id, stream, rec, partes: [], inicio: Date.now(), gravando: true };
