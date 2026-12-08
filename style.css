@@ -209,3 +209,8 @@ dl.ficha dd{margin:4px 0 0;font-weight:700;color:var(--ink);white-space:pre-wrap
 .aud-rec{display:inline-flex;align-items:center;gap:8px;font-size:14px;color:var(--red);font-weight:700}
 .aud-rec i{width:10px;height:10px;border-radius:50%;background:var(--red);animation:pisca 1s infinite}
 @keyframes pisca{50%{opacity:.25}}
+
+.artes{display:flex;gap:10px;overflow-x:auto;scroll-snap-type:x mandatory;margin-top:6px;padding-bottom:6px;-webkit-overflow-scrolling:touch}
+.artes a{position:relative;flex:0 0 auto;width:min(78%,320px);scroll-snap-align:start}
+.artes img{display:block;width:100%;aspect-ratio:4/5;object-fit:cover;border-radius:12px;background:rgba(0,0,0,.05);border:1px solid rgba(0,0,0,.08)}
+.artes span{position:absolute;right:8px;bottom:8px;background:rgba(0,0,0,.55);color:#fff;font-size:11px;font-weight:700;padding:2px 8px;border-radius:999px}
