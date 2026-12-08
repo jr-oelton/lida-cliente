@@ -35,7 +35,7 @@ const IC = {
   seta: P('<path d="M9 18l6-6-6-6"/>'),
   app: P('<rect x="7" y="2" width="10" height="20" rx="3"/><path d="M11 18h2"/>'),
 };
-const STATUS = { roteiro: 'em roteiro', 'gravação': 'pra gravar', 'edição': 'em edição', 'aprovação': 'pra aprovar', agendado: 'agendado', publicado: 'publicado' };
+const STATUS = { roteiro: 'em roteiro', design: 'em criação', 'gravação': 'pra gravar', 'edição': 'em edição', 'aprovação': 'pra aprovar', agendado: 'agendado', publicado: 'publicado' };
 
 const S = { token: lsGet(CHAVE), dados: null, rota: 'inicio', mes: null, dia: null, abertos: {}, ajuste: null, enviando: false, carregando: false, erro: '', instalar: null };
 
