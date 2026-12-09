@@ -29,6 +29,7 @@ const IC = {
   sair: P('<path d="M15 4h3a2 2 0 012 2v12a2 2 0 01-2 2h-3"/><path d="M10 17l-5-5 5-5M5 12h11"/>'),
   share: P('<path d="M12 3v12"/><path d="M8 7l4-4 4 4"/><path d="M5 12v7a2 2 0 002 2h10a2 2 0 002-2v-7"/>'),
   plusq: P('<rect x="4" y="4" width="16" height="16" rx="4"/><path d="M12 8v8M8 12h8"/>'),
+  baixar: P('<path d="M12 4v11"/><path d="M7 10l5 5 5-5"/><path d="M5 20h14"/>'),
   dots: P('<circle cx="12" cy="5" r="1.6"/><circle cx="12" cy="12" r="1.6"/><circle cx="12" cy="19" r="1.6"/>'),
   link: P('<path d="M10 14a4 4 0 005.7 0l3-3a4 4 0 00-5.7-5.7l-1 1"/><path d="M14 10a4 4 0 00-5.7 0l-3 3a4 4 0 005.7 5.7l1-1"/>'),
   voltar: P('<path d="M15 18l-6-6 6-6"/>'),
@@ -191,6 +192,33 @@ function viewInicio() {
 }
 const atualizado = () => S.dados && S.dados.atualizado_em ? `<p class="rodape">atualizado pela LIDA em ${new Date(S.dados.atualizado_em).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })}</p>` : '';
 
+// baixar as imagens do card: no celular abre o menu de compartilhar (salvar nas fotos); no computador, baixa os arquivos
+const PRONTAS = new Map();
+const btBaixar = (id, q, n) => { const k = `${id}:${q}`, ok = PRONTAS.has(k); return `<button class="baixar ${ok ? 'pronto' : ''}" data-act="${ok ? 'salvar' : 'baixar'}" data-id="${esc(id)}" data-q="${q}">${IC.baixar}<span>${ok ? `salvar no celular` : n > 1 ? `baixar as ${n} imagens` : 'baixar imagem'}</span></button>`; };
+const nomeArq = t => String(t || 'conteudo').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 40) || 'conteudo';
+const podeCompartilhar = fs => { try { return !!(navigator.share && navigator.canShare && navigator.canShare({ files: fs })); } catch (_) { return false; } };
+async function prepararImagens(p, q) {
+  const vis = (p.visuais || []).map((v, n) => ({ ...v, n })).filter(v => q === 'artes' ? v.arte : !v.arte);
+  const base = nomeArq(p.titulo) + (q === 'refs' ? '-referencia' : '');
+  return Promise.all(vis.map(async (v, k) => {
+    const r = await fetch(`${SUPA_URL}/functions/v1/portal-midia?t=${encodeURIComponent(S.token || '')}&i=${encodeURIComponent(p.id)}&n=${v.n}`);
+    if (!r.ok) throw new Error('midia ' + r.status);
+    const b = await r.blob(); const tipo = b.type || 'image/jpeg'; const ext = (tipo.split('/')[1] || 'jpg').replace('jpeg', 'jpg').replace('svg+xml', 'svg');
+    return new File([b], `${base}${vis.length > 1 ? `-${String(k + 1).padStart(2, '0')}` : ''}.${ext}`, { type: tipo });
+  }));
+}
+function baixarArquivos(fs) {
+  fs.forEach((f, k) => setTimeout(() => { const u = URL.createObjectURL(f); const el = document.createElement('a'); el.href = u; el.download = f.name; document.body.appendChild(el); el.click(); el.remove(); setTimeout(() => URL.revokeObjectURL(u), 4000); }, k * 450));
+}
+async function salvarImagens(k, bt) {
+  const fs = PRONTAS.get(k); if (!fs) return;
+  if (podeCompartilhar(fs)) {
+    try { await navigator.share({ files: fs }); return; }
+    catch (e) { if (e && e.name === 'AbortError') return; }
+  }
+  baixarArquivos(fs); toast(fs.length > 1 ? 'baixando as imagens…' : 'baixando a imagem…');
+}
+
 function cardPost(p, completo) {
   const longo = (t, k) => { if (!t) return ''; const aberto = S.abertos[`${p.id}:${k}`]; const grande = String(t).length > 300 || String(t).split('\n').length > 8; return `<div class="txt ${grande && !aberto ? 'curto' : ''}">${esc(t)}</div>${grande ? `<button class="ver-mais" data-act="abrir" data-k="${esc(p.id)}:${k}">${aberto ? 'mostrar menos' : 'ler tudo'}</button>` : ''}`; };
   const links = (p.links || []).map(safeUrl).filter(Boolean);
@@ -203,11 +231,11 @@ function cardPost(p, completo) {
       <h3>${esc(p.titulo || 'conteúdo')}</h3>
       <span class="meta">${p.data ? esc(fmt(p.data)) : ''}${p.hora ? ` às ${esc(p.hora)}` : ''}${p.canal ? ` · ${esc(p.canal)}` : ''}${p.formato ? ` · ${esc(p.formato)}` : ''}</span></div>
     ${p.etapa === 'roteiro' && p.aprovacao === 'pendente' ? `<p class="aviso-etapa">esse é o roteiro. depois que tu aprovar, ele vira ${/reels|vídeo|video/i.test(p.formato || '') ? 'vídeo' : 'arte'}, e a versão final também passa por aqui antes de ir pro ar.</p>` : ''}
-    ${artes.length ? `<div class="bloco"><div class="rot">a arte${artes.length > 1 ? ` · ${artes.length} imagens, arrasta pro lado` : ''}</div><div class="artes">${artes.map((v, k) => `<a href="${esc(midia(v.n))}" target="_blank" rel="noopener"><img src="${esc(midia(v.n))}" alt="arte ${k + 1} de ${artes.length}" loading="lazy">${artes.length > 1 ? `<span>${k + 1}/${artes.length}</span>` : ''}</a>`).join('')}</div></div>` : ''}
+    ${artes.length ? `<div class="bloco"><div class="rot">a arte${artes.length > 1 ? ` · ${artes.length} imagens, arrasta pro lado` : ''}</div><div class="artes">${artes.map((v, k) => `<a href="${esc(midia(v.n))}" target="_blank" rel="noopener"><img src="${esc(midia(v.n))}" alt="arte ${k + 1} de ${artes.length}" loading="lazy">${artes.length > 1 ? `<span>${k + 1}/${artes.length}</span>` : ''}</a>`).join('')}</div>${btBaixar(p.id, 'artes', artes.length)}</div>` : ''}
     ${p.gancho ? `<div class="bloco"><div class="rot">gancho</div><div class="txt">${esc(p.gancho)}</div></div>` : ''}
     ${p.roteiro ? `<div class="bloco"><div class="rot">${p.formato === 'carrossel' ? 'texto dos slides' : 'roteiro'}</div>${longo(p.roteiro, 'r')}</div>` : ''}
     ${p.legenda ? `<div class="bloco"><div class="rot">legenda</div>${longo(p.legenda, 'l')}</div>` : ''}
-    ${refsV.length || links.some(u => /\.(png|jpe?g|webp|gif)(\?|$)/i.test(u)) ? `<div class="bloco"><div class="rot">referência visual</div><div class="visuais">${refsV.map(v => { const src = midia(v.n); return `<a href="${esc(src)}" target="_blank" rel="noopener"><img src="${esc(src)}" alt="${esc(v.nota || 'referência visual')}" loading="lazy">${v.nota ? `<span>${esc(v.nota)}</span>` : ''}</a>`; }).join('')}${links.filter(u => /\.(png|jpe?g|webp|gif)(\?|$)/i.test(u)).map(u => `<a href="${esc(u)}" target="_blank" rel="noopener"><img src="${esc(u)}" alt="referência visual" loading="lazy"></a>`).join('')}</div></div>` : ''}
+    ${refsV.length || links.some(u => /\.(png|jpe?g|webp|gif)(\?|$)/i.test(u)) ? `<div class="bloco"><div class="rot">referência visual</div><div class="visuais">${refsV.map(v => { const src = midia(v.n); return `<a href="${esc(src)}" target="_blank" rel="noopener"><img src="${esc(src)}" alt="${esc(v.nota || 'referência visual')}" loading="lazy">${v.nota ? `<span>${esc(v.nota)}</span>` : ''}</a>`; }).join('')}${links.filter(u => /\.(png|jpe?g|webp|gif)(\?|$)/i.test(u)).map(u => `<a href="${esc(u)}" target="_blank" rel="noopener"><img src="${esc(u)}" alt="referência visual" loading="lazy"></a>`).join('')}</div>${refsV.length ? btBaixar(p.id, 'refs', refsV.length) : ''}</div>` : ''}
     ${links.length ? `<div class="bloco links"><div class="rot">arquivos e referências</div>${links.map((u, i) => `<a href="${esc(u)}" target="_blank" rel="noopener">${IC.link} abrir ${links.length > 1 ? `arquivo ${i + 1}` : 'arquivo'}</a>`).join('')}</div>` : ''}
     ${completo && p.aprovacao ? `<div class="post-foot">${p.aprovacao === 'pendente'
       ? (emAjuste ? `<label class="rot" for="aj-${esc(p.id)}" style="display:block;font-size:12px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:var(--muted);margin-bottom:8px">o que precisa mudar?</label><textarea id="aj-${esc(p.id)}" placeholder="pode ser um detalhe de texto, de imagem, de tom…">${esc(S.ajTexto || '')}</textarea>${blocoAudio(p.id)}<div class="acoes"><button class="btn ghost" data-act="cancelar">voltar</button><button class="btn warn" data-act="enviar-ajuste" data-id="${esc(p.id)}" ${S.enviando || (S.grav && S.grav.gravando) ? 'disabled' : ''}>${S.enviando ? 'enviando…' : 'enviar'}</button></div>`
@@ -423,6 +451,17 @@ document.addEventListener('click', async e => {
     case 'folha': S.folha = id; S.ajuste = null; pintaFolha(); return;
     case 'grav': ir('gravacoes'); return;
     case 'abrir': S.abertos[a.dataset.k] = !S.abertos[a.dataset.k]; render(); if ($('#sheet-root').innerHTML) { const p = posts().find(x => a.dataset.k.startsWith(x.id + ':')); if (p) $('#sheet-root .folha').innerHTML = cardPost(p, true) + '<div class="acoes"><button class="btn" data-act="fechar-btn" style="grid-column:1/-1">fechar</button></div>'; } return;
+    case 'baixar': {
+      const p = posts().find(x => x.id === id); if (!p || a.disabled) return; const k = `${id}:${a.dataset.q}`;
+      a.disabled = true; a.querySelector('span').textContent = 'preparando…';
+      try {
+        const fs = await prepararImagens(p, a.dataset.q); if (!fs.length) throw new Error('vazio');
+        PRONTAS.set(k, fs);
+        if (podeCompartilhar(fs)) { a.disabled = false; a.dataset.act = 'salvar'; a.classList.add('pronto'); a.querySelector('span').textContent = 'salvar no celular'; toast('pronto! toca de novo pra salvar nas fotos'); }
+        else { baixarArquivos(fs); a.disabled = false; a.querySelector('span').textContent = fs.length > 1 ? `baixar as ${fs.length} imagens` : 'baixar imagem'; toast(fs.length > 1 ? 'baixando as imagens…' : 'baixando a imagem…'); }
+      } catch (_) { a.disabled = false; a.querySelector('span').textContent = 'tentar de novo'; toast('não consegui baixar agora. confere a internet e tenta de novo.', 3600); }
+      return; }
+    case 'salvar': salvarImagens(`${id}:${a.dataset.q}`, a); return;
     case 'aprovar': decidir(id, 'aprovado'); return;
     case 'ajuste': S.ajuste = id; S.ajTexto = ''; limparAudio(); render(); setTimeout(() => { const t = document.getElementById('aj-' + id); if (t) t.focus(); }, 30); return;
     case 'cancelar': S.ajuste = null; S.ajTexto = ''; limparAudio(); render(); return;
